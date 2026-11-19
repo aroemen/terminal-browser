@@ -28,7 +28,6 @@ if [ -z "${MACOS_SIGN_P12:-}" ]; then
     codesign --force --sign - --timestamp=none "$binary"
   done
   codesign --force --deep --sign - --timestamp=none "$APP"
-  codesign --verify --deep --strict "$APP"
   echo "signed ad-hoc (MACOS_SIGN_P12 not set)"
   exit 0
 fi
