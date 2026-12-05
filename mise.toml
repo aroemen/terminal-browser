@@ -1,0 +1,65 @@
+[tools]
+pnpm = "10.13.1"
+
+[tasks.setup]
+description = "Install workspace dependencies"
+run = "corepack pnpm install --frozen-lockfile"
+
+[tasks.build]
+description = "Build the local distro"
+depends = ["setup"]
+usage = '''
+flag "--debug" help="Build using the debug profile"
+'''
+run = '''
+set -euo pipefail
+root="${MISE_PROJECT_ROOT:-$PWD}"
+if [ "$(uname -s)" != "Darwin" ]; then
+  echo "mise run build only creates a macOS distro" >&2
+  exit 1
+fi
+corepack pnpm --filter @zenbu-labs/pixel build
+if [ "${usage_debug:-false}" = "true" ]; then
+  corepack pnpm --filter @zenbu-labs/pixel build:native
+else
+  corepack pnpm --filter @zenbu-labs/pixel build:native -- --release
+fi
+corepack pnpm pkg set 'scripts.build:dist=base=$(git describe --tags --abbrev=0 --match '\''v[0-9]*'\'' 2>/dev/null || echo v0.1.0); scripts/release.sh "${base#v}-local.g$(git rev-parse --short HEAD)"'
+corepack pnpm build:dist
+bin_home="${XDG_BIN_HOME:-$HOME/.local/bin}"
+mkdir -p "$bin_home"
+ln -sfn "$root/dist-release/terminal-browser/bin/terminal-browser" "$bin_home/terminal-browser"
+git restore -- package.json
+'''
+
+[tasks.test]
+description = "Run workspace tests"
+depends = ["setup"]
+run = "corepack pnpm -r test"
+
+[tasks."sync:upstream"]
+description = "Rebase the fork's default branch onto upstream and push."
+dir = "{{config_root}}"
+env.UPSTREAM = "https://github.com/zenbu-labs/terminal-browser.git"
+run = '''#!/usr/bin/env bash
+set -euo pipefail
+
+before=$(git rev-parse -q --verify refs/stash || true)
+git stash push --include-untracked -m "before syncing upstream"
+after=$(git rev-parse -q --verify refs/stash || true)
+stashed=false
+[[ "$after" != "$before" ]] && stashed=true
+
+git remote get-url upstream >/dev/null 2>&1 || git remote add upstream {{env.UPSTREAM}}
+git fetch origin
+git fetch upstream
+git remote set-head origin --auto
+git remote set-head upstream --auto
+origin_default=$(git symbolic-ref --short refs/remotes/origin/HEAD)
+branch=${origin_default#origin/}
+upstream_default=$(git symbolic-ref --short refs/remotes/upstream/HEAD)
+git switch "$branch"
+git rebase "$upstream_default"
+git push --force-with-lease origin "$branch"
+if $stashed; then git stash pop; fi
+'''
