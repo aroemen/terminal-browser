@@ -48,3 +48,16 @@ test("two pages share a host, keep separate frames and release their handles", {
   views.pop().stop();
   assert.equal(await views[0].executeJavaScript("document.title"), "first");
 });
+
+test("the first page uses its custom user agent", { timeout: 20000 }, async t => {
+  const userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36";
+  const view = createPage({ x: 0, y: 0, width: 1000, height: 700, scale: 1 }, {
+    url: "data:text/html,<title>user-agent</title>", background: "#ffffff",
+    clipboardRead: false, proxy: null, userAgent, browserWindowOptions: {},
+  }, { theme: null });
+  t.after(() => view.stop());
+  while (view.currentState.loading) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(await view.executeJavaScript("navigator.userAgent"), userAgent);
+  view.setUserAgent("TB-Ua-Updated/1.0");
+  assert.equal(await view.executeJavaScript("navigator.userAgent"), "TB-Ua-Updated/1.0");
+});

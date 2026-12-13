@@ -308,6 +308,7 @@ export function createPage(...args: [...PageArgs, Options]): Page {
     navigate: (...args) => call("navigate", ...args),
     setActive: (...args) => call("setActive", ...args),
     setAudioMuted: (...args) => call("setAudioMuted", ...args),
+    setUserAgent: (...args) => call("setUserAgent", ...args),
     setVisible: (...args) => call("setVisible", ...args),
     setTerminalVisible: (...args) => call("setTerminalVisible", ...args),
     resize: (...args) => call("resize", ...args),

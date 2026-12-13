@@ -130,7 +130,7 @@ export function connect<Incoming, Outgoing>(stream: Duplex, handle: (view: numbe
 
 export const methods = [
   "hide", "blurContent", "back", "forward", "reload", "navigate", "focusContent", "focusDevtools", "setActive",
-  "setAudioMuted", "setVisible", "setTerminalVisible", "setBackground", "resize", "inspect",
+  "setAudioMuted", "setUserAgent", "setVisible", "setTerminalVisible", "setBackground", "resize", "inspect",
   "find", "findNext", "stopFind", "key", "wheel", "pointer", "paste", "pasteEvent",
   "scaleZoom", "zoom", "invalidate", "pinFrameRate", "closeDevtools", "cdp", "selectionText",
   "requestClose", "sendToPage", "executeJavaScript", "restartPainting",

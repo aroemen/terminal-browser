@@ -79,6 +79,7 @@ export interface WebViewProps extends PageHandlers {
   onExternalNavigation?(url: string): void;
   onBrowserError?(error: Error): void;
   proxy?: ProxySetting;
+  userAgent?: string;
   browserWindowOptions?: BrowserWindowOptions;
   autoFocus?: boolean;
   passWheel?: boolean;
@@ -103,6 +104,7 @@ export interface WebViewHandle {
   reload(): void;
   zoom(direction: ZoomDirection): number;
   setAudioMuted(muted: boolean): void;
+  setUserAgent(userAgent: string | null): void;
   find(text: string): void;
   findNext(forward: boolean): void;
   stopFind(): void;
@@ -337,6 +339,9 @@ export const WebView = forwardRef<WebViewHandle, WebViewProps>(function WebView(
   // A zero rect means an ancestor is hidden; keep the page at its last size.
   const collapsed = rect != null && (rect.width <= 0 || rect.height <= 0);
   useEffect(() => {
+    hostRef.current?.setUserAgent(props.userAgent ?? null);
+  }, [props.userAgent]);
+  useEffect(() => {
     hostRef.current?.setVisible(!hidden && !collapsed);
     if ((hidden || collapsed) && registry.focused === entry) registry.blur(entry);
   }, [hidden, collapsed]);
@@ -522,6 +527,7 @@ export const WebView = forwardRef<WebViewHandle, WebViewProps>(function WebView(
         reload: () => host().reload(),
         zoom: (direction) => host().zoom(direction),
         setAudioMuted: (muted) => host().setAudioMuted(muted),
+        setUserAgent: (userAgent) => host().setUserAgent(userAgent),
         find: (text) => host().find(text),
         findNext: (forward) => host().findNext(forward),
         stopFind: () => host().stopFind(),

@@ -303,6 +303,8 @@ class Session {
       requestRender: () => this.render(),
       settingsChanged: () => {
         if (this.recentUrls) this.applyRecentSettings();
+        const userAgent = this.settings.get("browser.userAgent") || null;
+        for (const tab of this.tabs.all()) tab.page?.setUserAgent(userAgent);
         this.applyRenderSettings();
         this.recalculateLayout();
         this.render();
@@ -636,13 +638,14 @@ class Session {
 
   private createHeadlessPage(tab: Tab): Page | null {
     if (!this.ctx.headless) return null;
-    const { partition, proxy, preload, clipboardRead } = this.pageOptions();
+    const { partition, proxy, preload, clipboardRead, userAgent } = this.pageOptions();
     return createPage({
       src: tab.url,
       partition: partition ?? undefined,
       proxy: proxy ?? undefined,
       preload,
       clipboardRead,
+      userAgent: userAgent ?? undefined,
       size: this.ctx.headless.viewport,
       screen: {
         width: Math.max(HEADLESS_SCREEN.width, this.ctx.headless.viewport.width),
@@ -834,6 +837,7 @@ class Session {
       proxy: this.socksPort ? `socks5://127.0.0.1:${this.socksPort}` : null,
       preload: this.browserPreload,
       clipboardRead: this.sessionFlags.clipboardRead,
+      userAgent: this.settings.get("browser.userAgent") || null,
     };
   }
 
