@@ -9,6 +9,19 @@ interface HerdrAppLayout {
   }[];
 }
 
+interface CoreLayoutNode {
+  content?: { terminal?: string };
+  children?: CoreLayoutNode[];
+}
+
+interface CoreLayoutReply {
+  result?: { value: { spaces: { tabs: { id: string; root: CoreLayoutNode }[] }[] } | null };
+}
+
+function containsTerminal(node: CoreLayoutNode, id: string): boolean {
+  return node.content?.terminal === id || (node.children?.some((child) => containsTerminal(child, id)) ?? false);
+}
+
 interface HcTerminal {
   pid?: number | null;
   status?: { app?: string | null; state?: string | null } | null;
@@ -26,7 +39,8 @@ const NATIVE_DIRECTION: Record<Direction, "right" | "down"> = {
 
 // The Herdr desktop app hosts each pane in libghostty, so its panes also say TERM_PROGRAM=ghostty
 export const herdrApp: Detect = (env, run) => {
-  if (!env.HC_TERMINAL_ID) return null;
+  const id = env.HC_TERMINAL_ID;
+  if (!id) return null;
 
   const app = async (command: string, args: Record<string, unknown>) =>
     JSON.parse((await run("herdr-app", ["do", command, JSON.stringify(args)])) || "null");
@@ -76,9 +90,15 @@ export const herdrApp: Detect = (env, run) => {
     drawsGraphics: true,
     submitsSentText: true,
     async getCurrentPane() {
-      // hc terminals started outside the app have HC_TERMINAL_ID too, but no window to be a pane in
-      const found = (await panes().catch(() => [])).find((pane) => pane.id === env.HC_TERMINAL_ID);
-      return found ? { id: found.id, tab: found.tab } : null;
+      const request = { jsonrpc: "2.0", id: 1, method: "doc.get", params: { name: "herdr-app" } };
+      const reply: CoreLayoutReply | null = await run("hc", ["connect"], `${JSON.stringify(request)}\n`)
+        .then(JSON.parse)
+        .catch(() => null);
+      for (const space of reply?.result?.value?.spaces ?? []) {
+        const tab = space.tabs.find((tab) => containsTerminal(tab.root, id));
+        if (tab) return { id, tab: tab.id };
+      }
+      return null;
     },
     listPanes,
     async sendText(pane, text) {
