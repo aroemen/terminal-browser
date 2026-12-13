@@ -26,7 +26,7 @@ export async function checkTerminal(
 ): Promise<TerminalCheck> {
   await terminal?.prepare?.();
   const passthrough = terminal?.passthroughAllowed?.() ?? true;
-  if (env[SKIP_ENV]) return { terminal, graphics: "supported", passthrough };
+  if (env[SKIP_ENV] || terminal?.drawsGraphics) return { terminal, graphics: "supported", passthrough };
   if (!passthrough) return { terminal, graphics: "unsupported", passthrough };
   const probed = await probeGraphics(terminal);
   const graphics = probed === "unknown" ? (terminal ? "supported" : "unsupported") : probed;
