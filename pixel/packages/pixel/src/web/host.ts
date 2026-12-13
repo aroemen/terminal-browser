@@ -1,5 +1,5 @@
 import type { SurfaceSink } from "../react/surface";
-import { BrowserWindow, screen } from "electron";
+import { BrowserWindow, app, screen } from "electron";
 import type { EngineKeyEvent, PasteEvent, PointerEvent, PointerShape, WheelEvent } from "../react";
 import {
   allowClipboardRead,
@@ -84,6 +84,7 @@ export interface HostOptions {
   background: string;
   clipboardRead: boolean;
   proxy: ProxySetting | null;
+  userAgent: string | null;
   browserWindowOptions: BrowserWindowOptions;
 }
 
@@ -156,6 +157,7 @@ export class PageHost {
       windowOptions(this.browserWindowOptions, size, offscreenPreferences(this.renderScale)),
     );
     prepareSession(this.window.webContents.session);
+    this.setUserAgent(options.userAgent);
     const proxied = options.proxy ? routeThroughProxy(this.window.webContents.session, options.proxy) : null;
     if (options.proxy) this.window.webContents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
     if (this.clipboardRead) allowClipboardRead(this.window.webContents);
@@ -345,6 +347,11 @@ export class PageHost {
   restartPainting() {
     this.webContents.stopPainting();
     this.webContents.startPainting();
+  }
+
+  setUserAgent(userAgent: string | null) {
+    if (this.stopped) return;
+    this.window.webContents.setUserAgent(userAgent || app.userAgentFallback);
   }
 
   setAudioMuted(muted: boolean) {

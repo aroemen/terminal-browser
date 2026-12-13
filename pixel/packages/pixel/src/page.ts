@@ -34,6 +34,7 @@ interface PageSource {
   persist?: boolean;
   clipboardRead?: boolean;
   proxy?: ProxySetting;
+  userAgent?: string;
   browserWindowOptions?: BrowserWindowOptions;
 }
 
@@ -60,6 +61,7 @@ export interface PageHandle {
   reload(): void;
   zoom(direction: ZoomDirection): number;
   setAudioMuted(muted: boolean): void;
+  setUserAgent(userAgent: string | null): void;
   cdp(method: string, params?: Record<string, unknown>): Promise<Record<string, unknown>>;
   requestClose(): Promise<boolean>;
 }
@@ -75,6 +77,7 @@ export function createPageHost(
     background: source.background,
     clipboardRead: !!source.clipboardRead,
     proxy: source.proxy ?? null,
+    userAgent: source.userAgent ?? null,
     browserWindowOptions: {
       ...passthrough,
       webPreferences: {
@@ -181,6 +184,10 @@ export class Page implements PageHandle {
 
   setAudioMuted(muted: boolean) {
     this.host.setAudioMuted(muted);
+  }
+
+  setUserAgent(userAgent: string | null) {
+    this.host.setUserAgent(userAgent);
   }
 
   cdp(method: string, params?: Record<string, unknown>) {
