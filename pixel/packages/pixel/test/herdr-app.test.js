@@ -57,6 +57,24 @@ async function withSplit(direction, run, command = ["sleep", "600"]) {
   }
 }
 
+test("a remote Herdr pane reports its terminal ID without a local window", async () => {
+  const run = async (bin, args, input) => {
+    if (bin === "herdr-app") throw new Error("no Herdr window");
+    assert.deepEqual([bin, ...args], ["hc", "connect"]);
+    assert.equal(JSON.parse(input).method, "doc.get");
+    assert.deepEqual(JSON.parse(input).params, { name: "herdr-app" });
+    return JSON.stringify({ result: { value: { spaces: [{ tabs: [
+      { id: "tab1", root: { children: [{ id: "p1", content: { terminal: "t7" } }] } },
+      { id: "tab2", root: { id: "p2", content: { terminal: "t8" } } },
+    ] }] } } });
+  };
+  const context = { tty: null, cwd: "/" };
+  const current = (id) => detect({ HC_TERMINAL_ID: id, TERM_PROGRAM: "ghostty" }, run).getCurrentPane(context);
+  assert.deepEqual(await current("t7"), { id: "t7", tab: "tab1" });
+  assert.deepEqual(await current("t8"), { id: "t8", tab: "tab2" });
+  assert.equal(await current("t9"), null);
+});
+
 test("a Herdr desktop pane is herdr-app, not the ghostty it draws with", inHerdrApp, async () => {
   const terminal = detect(process.env);
   assert.equal(process.env.TERM_PROGRAM, "ghostty");
