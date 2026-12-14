@@ -76,6 +76,8 @@ import { browserIcon, findSources, ImportError, importProfile } from "../import"
 import type { ImportFailure, ImportSource } from "../import";
 import { BROWSING_DATA_KINDS, browsingSession, clearBrowsingData } from "./browsing-data";
 import type { BrowsingDataKind } from "./browsing-data";
+import { showCertificateWarning } from "./certificate-warning";
+import type { CertificateFailure } from "./certificate-warning";
 import { TabDialogs } from "./dialogs";
 import { PermissionPrompts } from "./permissions";
 import type { MediaDevice } from "./permissions";
@@ -138,6 +140,7 @@ export interface SessionHandle {
   nudgeResize(): void;
   pageContext(): PageContext;
   showsStartPage(): boolean;
+  certificateError(contents: Electron.WebContents, failure: CertificateFailure): boolean;
 }
 
 export function createSession(ctx: SessionContext): SessionHandle {
@@ -152,6 +155,7 @@ export function createSession(ctx: SessionContext): SessionHandle {
     nudgeResize: () => session.nudgeResize(),
     pageContext: () => session.pageContext(),
     showsStartPage: () => session.showsStartPage(),
+    certificateError: (contents, failure) => session.certificateError(contents, failure),
   };
 }
 
@@ -382,7 +386,8 @@ class Session {
       {
         onActivated: () => {
           this.pageMenu = null;
-          if (this.tabs.active && this.dialogs.has(this.tabs.active.id)) this.blurToOverlay();
+          const active = this.tabs.active;
+          if (active && (active.certificateWarning || this.dialogs.has(active.id))) this.blurToOverlay();
           if (!this.overlayOpen()) this.setCaptureKeys(this.pageKeyCapture());
           this.reconcileRecord();
           this.recalculateLayout();
@@ -578,7 +583,7 @@ class Session {
   }
 
   private saveResume(force = false) {
-    const all = this.tabs.all();
+    const all = this.tabs.all().filter((tab) => !tab.temporaryPartition);
     if (all.length === 0) return;
     const session: SavedSession = {
       tabs: all.map((tab) => ({ url: tab.state.url || tab.url, title: tab.state.title, customTitle: tab.customTitle })),
@@ -622,6 +627,30 @@ class Session {
     this.root?.nudgeResize();
   }
 
+  certificateError(contents: Electron.WebContents, failure: CertificateFailure): boolean {
+    const tab = this.tabs.findByContents(contents.id);
+    if (!tab) return false;
+    const override = tab.certificateOverride;
+    tab.certificateOverride = null;
+    showCertificateWarning(contents, failure, override, (warning) => {
+      if (this.shuttingDown || !this.tabs.has(tab.id)) return;
+      tab.certificateWarning = warning;
+      tab.certificateDetails = false;
+      if (tab === this.tabs.active) {
+        if (warning) {
+          this.pageMenu = null;
+          this.blurToOverlay();
+        }
+        if (!this.overlayOpen()) {
+          if (!warning && !this.findOpen) this.refocusPage();
+          this.setCaptureKeys(this.pageKeyCapture());
+        }
+      }
+      this.render();
+    });
+    return true;
+  }
+
   private tabViews(): TabView[] {
     const active = this.tabs.active;
     return this.tabs.all().map((tab) => ({
@@ -629,12 +658,15 @@ class Session {
       url: tab.url,
       ref: tab.ref,
       active: tab.id === active?.id,
-      partition: this.partition,
+      partition: tab.temporaryPartition ?? this.partition,
+      persist: !tab.temporaryPartition,
       proxy: this.socksPort ? `socks5://127.0.0.1:${this.socksPort}` : null,
       preload: this.browserPreload,
       clipboardRead: this.sessionFlags.clipboardRead,
       transparent: tab.transparent || this.sessionFlags.transparent || this.settings.get("window.transparent") === "on",
       userAgent: this.settings.get("browser.userAgent") || null,
+      certificateWarning: tab.certificateWarning,
+      certificateDetails: tab.certificateDetails,
     }));
   }
 
@@ -644,6 +676,19 @@ class Session {
   }
 
   private readonly tabActions: TabActions = {
+    certificateAction: (warning, action) => {
+      const tab = this.tabs.active;
+      if (tab?.certificateWarning !== warning) return;
+      if (action === "back") this.actions.back();
+      else if (action === "proceed" && tab.certificateDetails && warning.override && !this.activeRecord()?.reviewing) {
+        this.actions.back();
+        this.tabs.create(warning.override.url, true, tab, warning.override);
+      } else if (action === "details" && warning.override) {
+        tab.certificateDetails = !tab.certificateDetails;
+        this.setCaptureKeys(this.pageKeyCapture());
+        this.render();
+      }
+    },
     state: (id, state) => {
       this.tabs.stateChanged(id, state);
       this.describeVisit(state);
@@ -768,7 +813,11 @@ class Session {
   }
 
   private readonly actions: ChromeActions = {
-    back: () => this.tabs.activeHandle?.back(),
+    back: () => {
+      const tab = this.tabs.active;
+      if (tab?.certificateWarning) tab.certificateWarning.goBack(this.partition || tab.temporaryPartition ? "about:blank" : START_URL);
+      else this.tabs.activeHandle?.back();
+    },
     forward: () => this.tabs.activeHandle?.forward(),
     reload: () => {
       this.activeRecord()?.reloaded();
@@ -1022,6 +1071,19 @@ class Session {
       this.settings.recordKey(event);
       return true;
     }
+    const active = this.tabs.active;
+    const warning = active?.certificateWarning;
+    const { ctrl, alt, shift, super: sup } = event.mods;
+    if (active && warning && !this.overlayOpen() && this.renamingTab == null && !this.dialogs.has(active.id) && !ctrl && !alt && !shift && !sup) {
+      const action = event.key === "enter" || event.key === "escape" ? "back"
+        : event.key === "a" && warning.override ? "details"
+        : event.key === "p" && active.certificateDetails ? "proceed"
+        : null;
+      if (action) {
+        if (event.kind !== "repeat") this.tabActions.certificateAction(warning, action);
+        return true;
+      }
+    }
     const command = this.keymap.match(event);
     const devSocket = this.ctx.env.TERMINAL_BROWSER_DEV_SOCKET;
     if (devSocket && !command && event.mods.ctrl && event.mods.shift && event.key === "e") {
@@ -1032,7 +1094,6 @@ class Session {
       this.shutdown();
       return true;
     }
-    const { ctrl, alt, shift, super: sup } = event.mods;
     if (process.platform === "linux" && ctrl && !alt && !shift && !sup && event.key === "c") {
       this.showToast("ctrl+q to quit", "alert");
       return true;
@@ -1118,6 +1179,10 @@ class Session {
       else if (command) this.runCommand(command);
       return true;
     }
+    if (asking?.certificateWarning) {
+      if (command) this.runCommand(command);
+      return true;
+    }
     const prompted = this.tabs.active;
     if (event.key === "escape" && prompted && this.permissions.hasPending(prompted.id)) {
       this.permissions.decide(prompted.id, "dismiss");
@@ -1184,7 +1249,7 @@ class Session {
         handle?.reload();
         return;
       case "page.back":
-        handle?.back();
+        this.actions.back();
         return;
       case "page.forward":
         handle?.forward();
@@ -1396,12 +1461,15 @@ class Session {
   private pageKeyCapture(): string[] {
     const keys = this.findOpen ? ["enter"] : [];
     const tab = this.tabs.active;
+    if (tab?.certificateWarning) {
+      return ["enter", "escape", ...(tab.certificateWarning.override ? ["a"] : []), ...(tab.certificateDetails ? ["p"] : [])];
+    }
     return tab && this.dialogs.has(tab.id) ? [...keys, "escape"] : keys;
   }
 
   private refocusPage() {
     const tab = this.tabs.active;
-    if (tab && this.dialogs.has(tab.id)) return;
+    if (tab && (tab.certificateWarning || this.dialogs.has(tab.id))) return;
     tab?.ref.current?.focus();
   }
 

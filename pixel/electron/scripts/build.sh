@@ -48,9 +48,31 @@ if [ ! -f .gclient ]; then
   gclient config --name "src/electron" --unmanaged https://github.com/electron/electron
 fi
 
+checkout_tag() {
+  local directory="$1" url="$2" tag="refs/tags/$3" revision
+  if [ ! -e "$directory/.git" ]; then
+    git init --quiet "$directory"
+    git -C "$directory" remote add origin "$url"
+  fi
+  if ! git -C "$directory" rev-parse --verify --quiet "$tag^{commit}" >/dev/null; then
+    git -C "$directory" fetch --depth=1 --no-tags origin "$tag:$tag"
+  fi
+  revision="$(git -C "$directory" rev-parse --verify "$tag^{commit}")"
+  git -C "$directory" checkout --quiet --detach "$revision"
+  printf '%s\n' "$revision"
+}
+
+electron_revision="$(checkout_tag src/electron https://github.com/electron/electron "v$VERSION")"
+chromium_version="$(sed -nE "/'chromium_version':/{n;s/^[[:space:]]*'([0-9.]+)',.*/\1/p;}" src/electron/DEPS)"
+if [ -z "$chromium_version" ]; then
+  echo "build.sh: could not read the pinned Chromium version from Electron v$VERSION" >&2
+  exit 1
+fi
+chromium_revision="$(checkout_tag src https://chromium.googlesource.com/chromium/src.git "$chromium_version")"
+
 echo "== gclient sync v$VERSION =="
-gclient sync -f --with_branch_heads --with_tags --no-history -j8 \
-  --revision "src/electron@v$VERSION"
+gclient sync -f --no-history -j8 \
+  --revision "src/electron@$electron_revision" --revision "src@$chromium_revision"
 
 if [ "$HOST" = linux-x64 ] && [ "${SKIP_BUILD_DEPS:-0}" != "1" ]; then
   echo "== install chromium build deps =="
@@ -104,8 +126,6 @@ export CHROMIUM_BUILDTOOLS_PATH="$PWD/buildtools"
 # require a bootstrapped depot_tools python that we deliberately skip
 GN="$PWD/buildtools/$GN_SUBDIR/gn"
 NINJA="$PWD/third_party/ninja/ninja"
-# no-history checkouts have no git tags, so electron would stamp itself
-# v0.0.0-no-git-tag-found without the explicit version override
 BUILD="out/$PLATFORM"
 "$GN" gen "$BUILD" --args="import(\"//electron/build/args/$GN_BUILD_TYPE.gn\") use_remoteexec=false override_electron_version=\"$VERSION\" enable_dsyms=false symbol_level=0$GN_TARGET_CPU"
 
