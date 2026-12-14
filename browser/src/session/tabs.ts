@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { createRef } from "react";
 import type { RefObject } from "react";
 import { initialWebViewState } from "@zenbu-labs/pixel";
 import type { OpenWindowDecision, WebViewHandle, WebViewState } from "@zenbu-labs/pixel";
 
+import type { CertificateOverride, CertificateWarning } from "./certificate-warning";
 import type { TabRow } from "../ui/types";
 import { DOC_SCHEME, displayUrl, isMarkdownDocument } from "../url";
 
@@ -16,6 +18,10 @@ export interface Tab {
   targetId: string | null;
   agentControlAt: number | null;
   devtools: boolean;
+  certificateWarning: CertificateWarning | null;
+  certificateDetails: boolean;
+  readonly temporaryPartition: string | null;
+  certificateOverride: CertificateOverride | null;
 }
 
 export interface TabTarget {
@@ -74,7 +80,7 @@ export class TabManager {
     return this.tabs;
   }
 
-  create(url: string, activate = true, after?: Tab): Tab {
+  create(url: string, activate = true, after?: Tab, certificateOverride: CertificateOverride | null = null): Tab {
     const first = this.seq === 1;
     const tab: Tab = {
       id: this.seq++,
@@ -90,6 +96,10 @@ export class TabManager {
       targetId: null,
       agentControlAt: null,
       devtools: false,
+      certificateWarning: null,
+      certificateDetails: false,
+      temporaryPartition: certificateOverride ? `certificate-${randomUUID()}` : null,
+      certificateOverride,
     };
     const at = after ? this.tabs.indexOf(after) : -1;
     if (at >= 0) this.tabs.splice(at + 1, 0, tab);
@@ -122,6 +132,7 @@ export class TabManager {
     if (!tab) return;
     const urlChanged = state.url !== tab.state.url;
     tab.state = state;
+    if (!state.loading) tab.certificateOverride = null;
     if (!tab.targetId) void this.resolveTargetId(tab);
     if (tab.id === this.activeId) this.host.onActiveState(state, urlChanged);
     this.host.requestRender();
@@ -132,6 +143,7 @@ export class TabManager {
     if (!tab) return "deny";
     const wantsTab = details.disposition === "foreground-tab" || details.disposition === "background-tab";
     if (!wantsTab) {
+      if (tab.temporaryPartition) return "deny";
       // a page-opened window (window.open with features) is a readable
       // same-origin child; never allow one onto a local file preview, or the
       // opener could read another local file's DOM through it
@@ -284,7 +296,8 @@ export class TabManager {
   }
 
   label(tab: Tab): string {
-    return tab.customTitle ?? (tab.state.title || displayUrl(tab.state.url));
+    const title = tab.customTitle ?? (tab.state.title || displayUrl(tab.state.url));
+    return tab.temporaryPartition ? `⚠ ${title}` : title;
   }
 
   view(renamingId: number | null, fullUrlWhenActive: boolean): TabRow[] {

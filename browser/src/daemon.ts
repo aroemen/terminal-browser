@@ -49,6 +49,12 @@ export async function runDaemon(cdpPort: number | null): Promise<void> {
 
   const build = buildStamp();
   const sessions = new Map<string, SessionHandle>();
+  app.on("certificate-error", (event, contents, url, error, certificate, callback, isMainFrame) => {
+    if (!isMainFrame || !contents) return;
+    for (const session of sessions.values()) {
+      if (session.certificateError(contents, { event, url, error, fingerprint: certificate.fingerprint, callback, isMainFrame })) break;
+    }
+  });
   servePages(() => {
     const all = [...sessions.values()];
     const shown = all.filter((open) => open.showsStartPage());

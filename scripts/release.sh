@@ -62,22 +62,27 @@ cp "$ROOT/assets/react-grab/"* "$STAGE/assets/react-grab/"
 mkdir -p "$STAGE/assets/search"
 cp "$ROOT/assets/search/"* "$STAGE/assets/search/"
 
-ELECTRON_DIST="$(node -e '
-  const p = require("path");
-  const lib = require.resolve("@zenbu-labs/pixel/package.json", { paths: [process.argv[1]] });
-  console.log(p.join(p.dirname(lib), "electron", "dist"));
-' "$ROOT/browser")"
-if [ ! -f "$ELECTRON_DIST/.zenbu-electron-sha256" ]; then
-  echo "refusing to build: pixel has not installed its patched electron (run pnpm install)" >&2
-  exit 1
+ELECTRON_DIST="${TB_ELECTRON_DIST:-}"
+if [ -z "$ELECTRON_DIST" ]; then
+  ELECTRON_DIST="$(node -e '
+    const p = require("path");
+    const lib = require.resolve("@zenbu-labs/pixel/package.json", { paths: [process.argv[1]] });
+    console.log(p.join(p.dirname(lib), "electron", "dist"));
+  ' "$ROOT/browser")"
+  if [ ! -f "$ELECTRON_DIST/.zenbu-electron-sha256" ]; then
+    echo "refusing to build: pixel has not installed its patched electron (run pnpm install)" >&2
+    exit 1
+  fi
 fi
 FRAMEWORK_BINARY="$ELECTRON_DIST/Electron.app/Contents/Frameworks/Electron Framework.framework/Electron Framework"
-if [ -n "$DARWIN_ARCH" ] && [ -e "$FRAMEWORK_BINARY" ] && [ ! -L "$FRAMEWORK_BINARY" ]; then
-  echo "electron bundle lost its symlinks; re-extracting" >&2
-  rm -rf "$ELECTRON_DIST"
-  node "$(dirname "$ELECTRON_DIST")/../scripts/postinstall.mjs"
+if [ -n "$DARWIN_ARCH" ] && [ ! -L "$FRAMEWORK_BINARY" ]; then
+  if [ -z "${TB_ELECTRON_DIST:-}" ] && [ -e "$FRAMEWORK_BINARY" ]; then
+    echo "electron bundle lost its symlinks; re-extracting" >&2
+    rm -rf "$ELECTRON_DIST"
+    node "$(dirname "$ELECTRON_DIST")/../scripts/postinstall.mjs"
+  fi
   if [ ! -L "$FRAMEWORK_BINARY" ]; then
-    echo "refusing to build: electron framework is still not a proper bundle after re-extraction" >&2
+    echo "refusing to build: $ELECTRON_DIST does not contain a proper electron bundle" >&2
     exit 1
   fi
 fi

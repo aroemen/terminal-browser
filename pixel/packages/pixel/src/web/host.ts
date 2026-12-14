@@ -282,12 +282,11 @@ export class PageHost {
     this.window.webContents.on("devtools-closed", () => {
       void this.emulateColorScheme().catch(() => {});
     });
-    if (proxied) {
-      void proxied.catch(() => {}).then(() => {
-        if (!this.window.isDestroyed()) void this.window.loadURL(options.url);
-      });
-    }
-    else void this.window.loadURL(options.url);
+    const load = () => {
+      if (!this.window.isDestroyed()) void this.window.loadURL(options.url).catch(() => {});
+    };
+    if (proxied) void proxied.catch(() => {}).then(load);
+    else load();
     this.onState(this.state);
   }
 
