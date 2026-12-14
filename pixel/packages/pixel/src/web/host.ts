@@ -278,6 +278,7 @@ export class PageHost {
       });
     }
     else void this.window.loadURL(options.url);
+    this.onState?.(this.state);
   }
 
   get closed(): boolean {

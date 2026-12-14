@@ -18,6 +18,7 @@ import type {
 } from "@zenbu-labs/pixel";
 import type { RecordActions } from "../record/types";
 import type { ImportFailure } from "../import";
+import type { CertificateWarning } from "../session/certificate-warning";
 import type { BrowsingDataKind } from "../session/browsing-data";
 import type { IconName } from "./icons";
 
@@ -255,14 +256,18 @@ export interface TabView {
   page: Page | null;
   active: boolean;
   partition: string | null;
+  persist: boolean;
   proxy: string | null;
   preload: string | null;
   clipboardRead: boolean;
   transparent: boolean;
   userAgent: string | null;
+  certificateWarning: CertificateWarning | null;
+  certificateDetails: boolean;
 }
 
 export interface TabActions {
+  certificateAction(warning: CertificateWarning, action: "back" | "details" | "proceed"): void;
   state(id: number, state: WebViewState): void;
   openWindow(id: number, details: Electron.HandlerDetails): OpenWindowDecision;
   contextMenu(id: number, params: Electron.ContextMenuParams): void;

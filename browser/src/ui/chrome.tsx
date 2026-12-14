@@ -4,6 +4,7 @@ import type { EngineInfo, KeyEvent, Rgba, Surface } from "@zenbu-labs/pixel";
 import type { WebViewState } from "@zenbu-labs/pixel";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
+import { CertificateWarningPage } from "./certificate-warning";
 import { ClearDataDialog } from "./clear-data-dialog";
 import { ImportDialog } from "./import-dialog";
 import { PageContextMenu } from "./context-menu";
@@ -563,6 +564,7 @@ function BrowserTabContents({
   const dock = layout.devtools?.dock ?? null;
   const frame = layout.frame;
   const pageRadius = layout.radius;
+  const warnedTab = tabs.find((tab) => tab.active && tab.certificateWarning);
   return (
     <>
       {!coveredByReview && frame > 0 && (
@@ -583,10 +585,11 @@ function BrowserTabContents({
           ref={tab.ref}
           src={tab.url}
           page={tab.page ?? undefined}
-          hidden={!tab.active || coveredByReview}
+          hidden={!tab.active || coveredByReview || !!tab.certificateWarning}
           autoFocus={tab.active}
           devtools={false}
           partition={tab.partition ?? undefined}
+          persist={tab.persist}
           proxy={tab.proxy ?? undefined}
           userAgent={tab.userAgent ?? undefined}
           preload={tab.preload ?? undefined}
@@ -610,6 +613,9 @@ function BrowserTabContents({
           onDialog={(request) => tabActions.dialog(tab.id, request)}
         />
       ))}
+      {!coveredByReview && warnedTab?.certificateWarning && (
+        <CertificateWarningPage key={warnedTab.id} tab={warnedTab} layout={layout} theme={theme} actions={tabActions} warning={warnedTab.certificateWarning} />
+      )}
     </>
   );
 }
